@@ -62,91 +62,27 @@ void helper_place_pixels(int64_t x, int64_t y, Uint32 color, Uint32* texture_buf
     texture_buffer[y*WINDOW_WIDTH + x] = color;
 }
 
-//Bresenhams line for shallow lines
-void helper_draw_shallow_line(Uint32* texture_buffer, Vec2 src, Vec2 dst, Uint32 color){
-    if(dst.x < src.x){
-        std::swap(src, dst);
-    }
-
-    int x0 = static_cast<int>(std::lround(src.x));
-    int x1 = static_cast<int>(std::lround(dst.x));
-    int y0 = static_cast<int>(std::lround(src.y));
-    int y1 = static_cast<int>(std::lround(dst.y));
-    int dy = y1 - y0;
-    int dx = x1 - x0;
-
-    if(dx == 0){
-        helper_place_pixels(x0, y0, color, texture_buffer);
-        return;
-    }
-
-    int error = 0;
-    int steps = dx;
-    int runningX = x0;
-    int runningY = y0;
-    int sy = (dy >= 0) ? 1 : -1;
-    for(int i = 0; i <= steps; i++){
-        if(2*error > dx){
-            runningY += sy;
-            error -= dx;
-        }
-        helper_place_pixels(runningX, runningY, color, texture_buffer);
-        runningX++;
-
-        //Update error term
-        error += abs(dy);
-    }
-}
-
-//Bresenhams line for steep lines
-void helper_draw_steep_line(Uint32* texture_buffer, Vec2 src, Vec2 dst, Uint32 color){
-    if(dst.y < src.y){
-        std::swap(src, dst);
-    }
-
-    int error = 0;
-    int x0 = static_cast<int>(std::lround(src.x));
-    int x1 = static_cast<int>(std::lround(dst.x));
-    int y0 = static_cast<int>(std::lround(src.y));
-    int y1 = static_cast<int>(std::lround(dst.y));
-    int dy = y1 - y0;
-    int dx = x1 - x0;
-
-    if(dy == 0){
-        helper_place_pixels(x0, y0, color, texture_buffer);
-        return;
-    }
-
-    int steps = dy;
-    int runningX = x0;
-    int runningY = y0;
-    int sx = (dx >= 0) ? 1 : -1;
-    for(int i = 0; i <= steps; i++){
-        if(2*error > dy){
-            runningX += sx;
-            error -= dy;
-        }
-        helper_place_pixels(runningX, runningY, color, texture_buffer);
-        runningY++;
-
-        //Update error term
-        error += abs(dx);
-    }
-}
-
+//Linear interpolation and draw line
 void helper_draw_line(Uint32* texture_buffer, Vec2 src, Vec2 dst, Uint32 color){
-    int x0 = static_cast<int>(std::lround(src.x));
-    int x1 = static_cast<int>(std::lround(dst.x));
-    int y0 = static_cast<int>(std::lround(src.y));
-    int y1 = static_cast<int>(std::lround(dst.y));
-    int dy = y1 - y0;
-    int dx = x1 - x0;
+    float dx = dst.x - src.x;
+    float dy = dst.y - src.y;
+    float length = std::max(std::fabs(dx), std::fabs(dy));
+    int steps = static_cast<int> (std::ceil(length));
 
-    if(std::abs(dx) >= std::abs(dy)){
-        helper_draw_shallow_line(texture_buffer, src, dst, color);
+    if(steps == 0){
+        helper_place_pixels(static_cast<int64_t> (src.x), static_cast<int64_t> (src.y), color, texture_buffer);
         return;
-    } else {
-        helper_draw_steep_line(texture_buffer, src, dst, color);
+    }
+
+    float runningX = src.x;
+    float runningY = src.y;
+    float x_inc = dx/steps;
+    float y_inc = dy/steps;
+    
+    for(int i = 0; i <= steps; i++){
+        helper_place_pixels(static_cast<int64_t> (runningX), static_cast<int64_t> (runningY), color, texture_buffer);
+        runningX += x_inc;
+        runningY += y_inc;
     }
 }
 
