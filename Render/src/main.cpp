@@ -4,11 +4,11 @@
 #include<numbers>
 #include<algorithm>
 
-#define NANO_PER_FRAME 1
+#define NANO_PER_FRAME 16666666
 #define NANO_PER_SEC 1000000000
 
-#define WINDOW_HEIGHT 701
-#define WINDOW_WIDTH 1201
+#define WINDOW_HEIGHT 700
+#define WINDOW_WIDTH 1200
 #define F 350
 
 struct Vec2{
@@ -64,25 +64,40 @@ void helper_place_pixels(int64_t x, int64_t y, Uint32 color, Uint32* texture_buf
 
 //Linear interpolation and draw line
 void helper_draw_line(Uint32* texture_buffer, Vec2 src, Vec2 dst, Uint32 color){
-    float dx = dst.x - src.x;
-    float dy = dst.y - src.y;
-    float length = std::max(std::fabs(dx), std::fabs(dy));
-    int steps = static_cast<int> (std::ceil(length));
+    int x0 = static_cast<int> (src.x + 0.5f);
+    int y0 = static_cast<int> (src.y + 0.5f);
+    int x1 = static_cast<int> (dst.x + 0.5f);
+    int y1 = static_cast<int> (dst.y + 0.5f);
+    int dx = x1 - x0;
+    int dy = y1 - y0;
 
-    if(steps == 0){
-        helper_place_pixels(static_cast<int64_t> (src.x), static_cast<int64_t> (src.y), color, texture_buffer);
+    if(dx == 0 && dy == 0){
+        helper_place_pixels(x0, y0, color, texture_buffer);
         return;
     }
 
-    float runningX = src.x;
-    float runningY = src.y;
-    float x_inc = dx/steps;
-    float y_inc = dy/steps;
-    
-    for(int i = 0; i <= steps; i++){
-        helper_place_pixels(static_cast<int64_t> (runningX), static_cast<int64_t> (runningY), color, texture_buffer);
-        runningX += x_inc;
-        runningY += y_inc;
+    if(std::abs(dx) > std::abs(dy)){
+        int runningX = x0;
+        int runningY = (y0<<16) + 32768;
+        int sx = (dx >= 0 ? 1 : -1);
+        int steps = abs(dx);
+        int slope = (dy<<16)/steps;
+        for(int i = 0; i <= steps; i++){
+            helper_place_pixels(runningX, (runningY>>16), color, texture_buffer);
+            runningX += sx;
+            runningY += slope;
+        }
+    } else {
+        int runningX = (x0<<16) + 32768;
+        int runningY = y0;
+        int sy = (dy >= 0 ? 1 : -1);
+        int steps = abs(dy);
+        int slope = (dx<<16)/steps;
+        for(int i = 0; i <= steps; i++){
+            helper_place_pixels((runningX>>16), runningY, color, texture_buffer);
+            runningX += slope;
+            runningY += sy;
+        }
     }
 }
 
@@ -175,7 +190,7 @@ void update(Rot3* rot, float* sin, float* cos){
 void render(SDL_Renderer* sdl_renderer, SDL_Texture* sdl_texture, Uint32* texture_buffer, float* sin, float* cos){
     // Updating custom buffer
     memset(texture_buffer, 0, WINDOW_HEIGHT*WINDOW_WIDTH*sizeof(Uint32));
-
+    
     for(int i = 0; i < 100000; i++){
         Vec3 cords = {
             .x = 0,
