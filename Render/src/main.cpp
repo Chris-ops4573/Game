@@ -30,8 +30,9 @@ struct Cube{
     float side_length;
 };
 
-Vec3 vertices[8];
+//Cube wireframe
 Uint64 lines[12][2];
+Uint64 triangles[12][3];
 
 void create_frame(){
     Uint64 it = 0;
@@ -51,6 +52,61 @@ void create_frame(){
     for(int i = 0; i < 4; i++){
         lines[it][0] = i;
         lines[it++][1] = 4 + i; 
+    }
+
+    it = 0;
+    for(int i = 0; i <= 1; i++){
+        int points[4];
+        int itP = 0;
+        for(int j = 0; j <= 1; j++){
+            for(int k = 0;k <= 1; k++){
+                points[itP++] = 4*i + 2*j + k;
+            }
+        }
+
+        int flip = (i == 1);
+        triangles[it][0] = points[0];
+        triangles[it][1 + flip] = points[1];
+        triangles[it++][2 - flip] = points[3];
+        triangles[it][0] = points[0];
+        triangles[it][1 + flip] = points[3];
+        triangles[it++][2 - flip] = points[2];
+    }
+
+    for(int j = 0; j <= 1; j++){
+        int points[4];
+        int itP = 0;
+        for(int i = 0; i <= 1; i++){
+            for(int k = 0;k <= 1; k++){
+                points[itP++] = 4*i + 2*j + k;
+            }
+        }
+
+        int flip = (j == 0);
+        triangles[it][0] = points[0];
+        triangles[it][1 + flip] = points[1];
+        triangles[it++][2 - flip] = points[3];
+        triangles[it][0] = points[0];
+        triangles[it][1 + flip] = points[3];
+        triangles[it++][2 - flip] = points[2];
+    }
+
+    for(int k = 0; k <= 1; k++){
+        int points[4];
+        int itP = 0;
+        for(int i = 0; i <= 1; i++){
+            for(int j = 0; j <= 1; j++){
+                points[itP++] = 4*i + 2*j + k;
+            }
+        }
+
+        int flip = (k == 1);
+        triangles[it][0] = points[0];
+        triangles[it][1 + flip] = points[1];
+        triangles[it++][2 - flip] = points[3];
+        triangles[it][0] = points[0];
+        triangles[it][1 + flip] = points[3];
+        triangles[it++][2 - flip] = points[2];
     }
 }
 
@@ -101,16 +157,41 @@ void helper_draw_line(Uint32* texture_buffer, Vec2 src, Vec2 dst, Uint32 color){
     }
 }
 
+//Helper rotation function
+void helper_rotate_coord_pairs(float x, float y, float sin, float cos, float* newX, float* newY){
+    *newX = x*cos - y*sin;
+    *newY = x*sin + y*cos;
+}
+
 //Helper projection function
 void helper_make2D(Vec3* vector_3d, Vec2* vector_2d){
     vector_2d->x = F*(vector_3d->x/vector_3d->z) + WINDOW_WIDTH*0.5f;
     vector_2d->y = WINDOW_HEIGHT*0.5f - F*(vector_3d->y/vector_3d->z);
 }
 
-//Helper rotation function
-void helper_rotate_coord_pairs(float x, float y, float sin, float cos, float* newX, float* newY){
-    *newX = x*cos - y*sin;
-    *newY = x*sin + y*cos;
+//Helper function calculates if point inside or outside triangle
+void helper_check_if_inside(Vec2 a, Vec2 b, Vec2 c, Uint64 x, Uint64 y, Uint32 color, Uint32* texture_buffer){
+    float e_a = (b.x - a.x)*(y - a.y) - (b.y - a.y)*(x - a.x);
+    float e_b = (c.x - b.x)*(y - b.y) - (c.y - b.y)*(x - b.x);
+    float e_c = (a.x - c.x)*(y - c.y) - (a.y - c.y)*(x - c.x);
+
+    if((e_a >= 0.0f && e_b >= 0.0f && e_c >= 0.0f) ||
+        (e_a <= 0.0f && e_b <= 0.0f && e_c <= 0.0f)){
+        helper_place_pixels(x, y, color, texture_buffer);
+    }
+}
+
+void helper_fill_triangle(Vec2 a, Vec2 b, Vec2 c, Uint32 color, Uint32* texture_buffer){
+    int up_bound = std::min({a.y, b.y, c.y});
+    int low_bound = std::max({a.y, b.y, c.y});
+    int left_bound = std::min({a.x, b.x, c.x});
+    int right_bound = std::max({a.x, b.x, c.x});
+
+    for(int y = up_bound; y <= low_bound; y++){
+        for(int x = left_bound; x <= right_bound; x++){
+            helper_check_if_inside(a, b, c, x, y, color, texture_buffer);
+        }
+    }
 }
 
 // Get cube parameters and return 2d coordinates
@@ -149,9 +230,10 @@ void helper_make_cube_2d(Cube* cube, Vec2* points_2d, float* sin, float* cos){
     }
 }
 
-void helper_render_cube(Uint32* texture_buffer, Vec2* points_2d, Uint32 color){
+void helper_render_cube(Uint32* texture_buffer, Vec2* points_2d, Uint32 frame_color, Uint32 face_color){
     for(int i = 0; i < 12; i++){
-        helper_draw_line(texture_buffer, points_2d[lines[i][0]], points_2d[lines[i][1]], color);
+        helper_draw_line(texture_buffer, points_2d[lines[i][0]], points_2d[lines[i][1]], frame_color);
+        helper_fill_triangle(points_2d[triangles[i][0]], points_2d[triangles[i][1]], points_2d[triangles[i][2]], face_color, texture_buffer);
     }
 }
 
@@ -191,7 +273,7 @@ void render(SDL_Renderer* sdl_renderer, SDL_Texture* sdl_texture, Uint32* textur
     // Updating custom buffer
     memset(texture_buffer, 0, WINDOW_HEIGHT*WINDOW_WIDTH*sizeof(Uint32));
     
-    for(int i = 0; i < 100000; i++){
+    for(int i = 0; i < 1; i++){
         Vec3 cords = {
             .x = 0,
             .y = 0,
@@ -203,7 +285,7 @@ void render(SDL_Renderer* sdl_renderer, SDL_Texture* sdl_texture, Uint32* textur
         };
         Vec2 proj_cords[8];
         helper_make_cube_2d(&cube, proj_cords, sin, cos);
-        helper_render_cube(texture_buffer, proj_cords, 0xFFFFFFFF);
+        helper_render_cube(texture_buffer, proj_cords, 0xFFFFFFFF, 0x001E293B);
     }
     
     SDL_UpdateTexture(sdl_texture, nullptr, texture_buffer, WINDOW_WIDTH*sizeof(Uint32));
